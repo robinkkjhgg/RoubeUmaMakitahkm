@@ -1,0 +1,399 @@
+-- Script roube uma makita - MELHORADO
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+
+-- Posição do spawn
+local spawnPosition = nil
+local holdingPromptPosition = nil
+
+local function setSpawn()
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        spawnPosition = LocalPlayer.Character.HumanoidRootPart.Position
+    end
+end
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    char:WaitForChild("HumanoidRootPart")
+    setSpawn()
+    createTPTool()
+    antiRagdoll(char)
+end)
+
+-- GUI Melhorada com Animação
+local ScreenGui = Instance.new("ScreenGui", CoreGui)
+ScreenGui.Name = "ScriptRoubeMakita"
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, 280, 0, 340)
+MainFrame.Position = UDim2.new(0, 45, 0, 120)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.ClipsDescendants = true
+
+-- Animação de entrada
+MainFrame.Size = UDim2.new(0, 0, 0, 0)
+MainFrame.Position = UDim2.new(0, 185, 0, 290)
+local openTween = TweenService:Create(MainFrame, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+    Size = UDim2.new(0, 280, 0, 340),
+    Position = UDim2.new(0, 45, 0, 120)
+})
+openTween:Play()
+
+-- Borda brilhante
+local glow = Instance.new("UIStroke", MainFrame)
+glow.Color = Color3.fromRGB(0, 255, 255)
+glow.Thickness = 2
+glow.Transparency = 0.5
+
+-- Corner arredondado
+local corner = Instance.new("UICorner", MainFrame)
+corner.CornerRadius = UDim.new(0, 12)
+
+-- Título
+local title = Instance.new("TextLabel", MainFrame)
+title.Size = UDim2.new(1, 0, 0, 45)
+title.BackgroundTransparency = 1
+title.Text = "🔧 Roube Makita"
+title.TextColor3 = Color3.fromRGB(0, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 24
+
+-- Aviso
+local warning = Instance.new("TextLabel", MainFrame)
+warning.Size = UDim2.new(1, -20, 0, 40)
+warning.Position = UDim2.new(0, 10, 0, 50)
+warning.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
+warning.BackgroundTransparency = 0.3
+warning.Text = "⚠️ NÃO RESETE! Pode dar erro no TP"
+warning.TextColor3 = Color3.fromRGB(255, 255, 255)
+warning.Font = Enum.Font.GothamBold
+warning.TextSize = 13
+warning.TextWrapped = true
+
+local warningCorner = Instance.new("UICorner", warning)
+warningCorner.CornerRadius = UDim.new(0, 6)
+
+-- Função para criar botões estilizados
+local function createButton(text, position, color)
+    local btn = Instance.new("TextButton", MainFrame)
+    btn.Size = UDim2.new(0, 240, 0, 35)
+    btn.Position = position
+    btn.BackgroundColor3 = color
+    btn.Text = text
+    btn.Font = Enum.Font.Gotham
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.TextSize = 16
+    btn.BorderSizePixel = 0
+    
+    local btnCorner = Instance.new("UICorner", btn)
+    btnCorner.CornerRadius = UDim.new(0, 8)
+    
+    -- Efeito hover
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(
+            math.min(color.R * 255 * 1.3, 255),
+            math.min(color.G * 255 * 1.3, 255),
+            math.min(color.B * 255 * 1.3, 255)
+        )}):Play()
+    end)
+    
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = color}):Play()
+    end)
+    
+    return btn
+end
+
+-- Variáveis de estado
+local noclipEnabled = false
+local noclipConn
+local flyEnabled = false
+local flyConn
+local flySpeed = 50
+local autoTPEnabled = false
+local flingEnabled = false
+
+-- Botão NoClip
+local noclipBtn = createButton("NoClip: OFF", UDim2.new(0, 20, 0, 100), Color3.fromRGB(50, 50, 50))
+noclipBtn.MouseButton1Click:Connect(function()
+    noclipEnabled = not noclipEnabled
+    noclipBtn.Text = (noclipEnabled and "✓ " or "") .. "NoClip: " .. (noclipEnabled and "ON" or "OFF")
+    noclipBtn.BackgroundColor3 = noclipEnabled and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(50, 50, 50)
+    
+    if noclipEnabled then
+        noclipConn = RunService.Stepped:Connect(function()
+            if LocalPlayer.Character then
+                for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    else
+        if noclipConn then noclipConn:Disconnect() end
+        if LocalPlayer.Character then
+            for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+                if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                    part.CanCollide = true
+                end
+            end
+        end
+    end
+end)
+
+-- Botão Fly (MELHORADO)
+local flyBtn = createButton("Fly: OFF (E)", UDim2.new(0, 20, 0, 145), Color3.fromRGB(50, 50, 50))
+flyBtn.MouseButton1Click:Connect(function()
+    flyEnabled = not flyEnabled
+    flyBtn.Text = (flyEnabled and "✓ " or "") .. "Fly: " .. (flyEnabled and "ON" or "OFF") .. " (E)"
+    flyBtn.BackgroundColor3 = flyEnabled and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(50, 50, 50)
+    
+    if flyEnabled then
+        local char = LocalPlayer.Character
+        local torso = char and char:FindFirstChild("HumanoidRootPart")
+        if torso then
+            local bodyGyro = Instance.new("BodyGyro", torso)
+            local bodyVelocity = Instance.new("BodyVelocity", torso)
+            bodyGyro.P = 9e4
+            bodyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+            bodyGyro.cframe = torso.CFrame
+            bodyVelocity.velocity = Vector3.new(0, 0, 0)
+            bodyVelocity.maxForce = Vector3.new(9e9, 9e9, 9e9)
+            bodyGyro.Name = "MakitaFlyGyro"
+            bodyVelocity.Name = "MakitaFlyVel"
+            
+            flyConn = RunService.RenderStepped:Connect(function()
+                if not torso or not torso.Parent then
+                    flyEnabled = false
+                    if flyConn then flyConn:Disconnect() end
+                    return
+                end
+                
+                local cam = workspace.CurrentCamera
+                local moveDirection = Vector3.new(0, 0, 0)
+                
+                if UIS:IsKeyDown(Enum.KeyCode.W) then moveDirection = moveDirection + cam.CFrame.LookVector end
+                if UIS:IsKeyDown(Enum.KeyCode.S) then moveDirection = moveDirection - cam.CFrame.LookVector end
+                if UIS:IsKeyDown(Enum.KeyCode.A) then moveDirection = moveDirection - cam.CFrame.RightVector end
+                if UIS:IsKeyDown(Enum.KeyCode.D) then moveDirection = moveDirection + cam.CFrame.RightVector end
+                if UIS:IsKeyDown(Enum.KeyCode.Space) then moveDirection = moveDirection + Vector3.new(0, 1, 0) end
+                if UIS:IsKeyDown(Enum.KeyCode.LeftShift) then moveDirection = moveDirection - Vector3.new(0, 1, 0) end
+                
+                if moveDirection.Magnitude > 0 then
+                    moveDirection = moveDirection.Unit
+                end
+                
+                bodyGyro.cframe = cam.CFrame
+                bodyVelocity.velocity = moveDirection * flySpeed
+            end)
+        end
+    else
+        if flyConn then flyConn:Disconnect() end
+        local torso = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if torso then
+            if torso:FindFirstChild("MakitaFlyGyro") then torso.MakitaFlyGyro:Destroy() end
+            if torso:FindFirstChild("MakitaFlyVel") then torso.MakitaFlyVel:Destroy() end
+        end
+    end
+end)
+
+-- Tecla E para ativar/desativar fly
+UIS.InputBegan:Connect(function(input, gp)
+    if input.KeyCode == Enum.KeyCode.E and not gp then
+        flyBtn.MouseButton1Click:Fire()
+    end
+end)
+
+-- Botão TP pro Spawn
+local tpSpawnBtn = createButton("Teleportar pro Spawn", UDim2.new(0, 20, 0, 190), Color3.fromRGB(80, 50, 180))
+tpSpawnBtn.MouseButton1Click:Connect(function()
+    if spawnPosition and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(spawnPosition + Vector3.new(0, 3, 0))
+    end
+end)
+
+-- Botão Auto TP Prompt
+local autoTPBtn = createButton("Auto TP Prompt: OFF", UDim2.new(0, 20, 0, 235), Color3.fromRGB(50, 50, 50))
+autoTPBtn.MouseButton1Click:Connect(function()
+    autoTPEnabled = not autoTPEnabled
+    autoTPBtn.Text = (autoTPEnabled and "✓ " or "") .. "Auto TP Prompt: " .. (autoTPEnabled and "ON" or "OFF")
+    autoTPBtn.BackgroundColor3 = autoTPEnabled and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(50, 50, 50)
+end)
+
+-- Botão Fling Players
+local flingBtn = createButton("Fling Players: OFF", UDim2.new(0, 20, 0, 280), Color3.fromRGB(50, 50, 50))
+flingBtn.MouseButton1Click:Connect(function()
+    flingEnabled = not flingEnabled
+    flingBtn.Text = (flingEnabled and "✓ " or "") .. "Fling Players: " .. (flingEnabled and "ON" or "OFF")
+    flingBtn.BackgroundColor3 = flingEnabled and Color3.fromRGB(0, 200, 0) or Color3.fromRGB(50, 50, 50)
+    
+    if flingEnabled then
+        -- Ativar fly automaticamente
+        if not flyEnabled then
+            flyBtn.MouseButton1Click:Fire()
+        end
+        
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            local hrp = char.HumanoidRootPart
+            
+            -- Desabilitar colisão de todas as partes
+            for _, v in pairs(char:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    v.CanCollide = false
+                    v.Massless = true
+                end
+            end
+            
+            -- Criar BodyAngularVelocity no HRP para rotação
+            if not hrp:FindFirstChild("FlingVelocity") then
+                local bv = Instance.new("BodyAngularVelocity", hrp)
+                bv.Name = "FlingVelocity"
+                bv.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+                bv.AngularVelocity = Vector3.new(0, 99999, 0)
+                bv.P = 9e9
+            end
+        end
+    else
+        local char = LocalPlayer.Character
+        if char then
+            -- Remover BodyAngularVelocity
+            for _, v in pairs(char:GetDescendants()) do
+                if v.Name == "FlingVelocity" then
+                    v:Destroy()
+                end
+            end
+            
+            -- Restaurar colisões
+            for _, v in pairs(char:GetDescendants()) do
+                if v:IsA("BasePart") and v.Name ~= "HumanoidRootPart" then
+                    v.CanCollide = true
+                    v.Massless = false
+                end
+            end
+        end
+    end
+end)
+
+-- Sistema de Auto TP ao segurar Prompt
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+-- Detecta quando começa a segurar
+ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
+    if not autoTPEnabled then return end
+    
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
+    local originalPosition = char.HumanoidRootPart.CFrame
+    
+    -- Espera 3 segundos
+    task.wait(3)
+    
+    -- Verifica se ainda está segurando e personagem existe
+    if char and char:FindFirstChild("HumanoidRootPart") and spawnPosition then
+        -- TP para spawn
+        char.HumanoidRootPart.CFrame = CFrame.new(spawnPosition + Vector3.new(0, 3, 0))
+        
+        -- Espera 1 segundo
+        task.wait(1)
+        
+        -- Volta para posição original
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            char.HumanoidRootPart.CFrame = originalPosition
+        end
+    end
+end)
+
+-- ESP highlight + BillboardGui
+local function espPlayer(player)
+    if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        if not player.Character:FindFirstChild("MakitaHighlight") then
+            local highlight = Instance.new("Highlight", player.Character)
+            highlight.Name = "MakitaHighlight"
+            highlight.FillColor = Color3.fromRGB(255, 0, 0)
+            highlight.OutlineColor = Color3.fromRGB(255, 255, 0)
+            highlight.FillTransparency = 0.5
+        end
+        
+        if not player.Character.HumanoidRootPart:FindFirstChild("MakitaBillboard") then
+            local billboard = Instance.new("BillboardGui")
+            billboard.Name = "MakitaBillboard"
+            billboard.Parent = player.Character.HumanoidRootPart
+            billboard.Adornee = player.Character.HumanoidRootPart
+            billboard.Size = UDim2.new(0, 140, 0, 32)
+            billboard.AlwaysOnTop = true
+            billboard.StudsOffset = Vector3.new(0, 2, 0)
+            
+            local nameLabel = Instance.new("TextLabel", billboard)
+            nameLabel.Size = UDim2.new(1, 0, 1, 0)
+            nameLabel.BackgroundTransparency = 1
+            nameLabel.Text = player.Name
+            nameLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
+            nameLabel.TextScaled = true
+            nameLabel.Font = Enum.Font.GothamBold
+        end
+    end
+end
+
+for _, player in pairs(Players:GetPlayers()) do
+    espPlayer(player)
+end
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        espPlayer(player)
+    end)
+end)
+
+RunService.RenderStepped:Connect(function()
+    for _, player in pairs(Players:GetPlayers()) do
+        espPlayer(player)
+    end
+end)
+
+-- TP Tool
+function createTPTool()
+    if not LocalPlayer.Backpack:FindFirstChild("MakitaTPTool") then
+        local tpTool = Instance.new("Tool")
+        tpTool.Name = "MakitaTPTool"
+        tpTool.RequiresHandle = false
+        tpTool.Parent = LocalPlayer.Backpack
+
+        tpTool.Activated:Connect(function()
+            local mouse = LocalPlayer:GetMouse()
+            if mouse and mouse.Hit then
+                local pos = mouse.Hit.p
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0))
+                end
+            end
+        end)
+    end
+end
+createTPTool()
+
+-- Anti-Ragdoll
+function antiRagdoll(char)
+    for _, v in pairs(char:GetDescendants()) do
+        if v:IsA("BallSocketConstraint") or v:IsA("HingeConstraint") or (v:IsA("Motor6D") and v.Name:lower():find("ragdoll")) then
+            v:Destroy()
+        end
+    end
+end
+
+if LocalPlayer.Character then
+    setSpawn()
+    antiRagdoll(LocalPlayer.Character)
+end
+
+print("🔧 Script roube uma makita MELHORADO carregado!")
